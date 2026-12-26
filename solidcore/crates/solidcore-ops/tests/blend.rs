@@ -27796,23 +27796,18 @@ fn a_round_between_two_tangent_bosses_builds_when_one_boss_is_shorter_than_the_r
     }
 }
 
-/// Where the contact point of a round is off the web at the edge's far end, though the way to it
-/// does not meet the taller wall at the touch point, the round builds, whichever is there: the
-/// straight wall that carries the touching arc on, or a second boss close by. Each comes out valid
-/// with what it takes off as the closed form has it.
+/// Between two bosses close together the contact point of a round is off the web at the edge's far
+/// end, though the way to it does not meet the wall at the touch point: the rounds build, valid and
+/// with what they take off as the closed form has it. (Where the straight wall that carries the
+/// touching arc on is there instead: `a_round_under_a_wall_that_goes_on_straight_builds` in the
+/// engine's `round_under_taller_wall_saved.rs`.)
 ///
 /// At the depth `d` in from the edge, `d = r (1 - cos t)`, the round is `r (1 - sin t)` high and
-/// runs over what the walls leave of the edge's length. A wall of radius `R` that touches the edge
-/// is at `sqrt(2 R d - d^2)` from the touch point there; past the end of its arc of `a` radians the
-/// straight wall is at `R sin a + (d - R (1 - cos a)) / tan a`.
+/// runs over what the bosses leave of the edge's length: a boss of radius `R` that touches the edge
+/// is at `sqrt(2 R d - d^2)` from the touch point there.
 #[test]
-fn a_round_off_its_face_beside_the_wall_it_touches_builds() {
-    use solidcore_ops::{
-        boolean::boolean,
-        stitch::{merge_faces_with, KeptEdges, MergeOptions},
-        sweep::{extrude, Curve, DraftCorner},
-        BooleanOp,
-    };
+fn rounds_between_two_bosses_closer_than_their_radius_build() {
+    use solidcore_ops::{boolean::boolean, BooleanOp};
 
     all_fixes();
     let removed = |r: f64, length: &dyn Fn(f64) -> f64| -> f64 {
@@ -27837,54 +27832,6 @@ fn a_round_off_its_face_beside_the_wall_it_touches_builds() {
         let got = before - volume(body);
         assert!((got - want).abs() < 1e-3, "removed {got}, by hand {want}");
     };
-
-    // a wall 6 above the plate, its foot an arc of radius 50 for 0.1 radians, then straight
-    let (big, turn, len) = (50.0_f64, 0.1_f64, 22.0_f64);
-    let (end, up) = (big * turn.sin(), big * (1.0 - turn.cos()));
-    let far = up + (len - end) * turn.tan();
-    let line = |a: [f64; 2], b: [f64; 2]| Curve::Line {
-        start: [a[0], a[1], 0.0],
-        end: [b[0], b[1], 0.0],
-    };
-    let profile = [
-        line([-60.0, 0.0], [0.0, 0.0]),
-        Curve::Arc {
-            center: [0.0, big, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            reference: [0.0, -1.0, 0.0],
-            radius: big,
-            start: 0.0,
-            end: turn,
-        },
-        line([end, up], [len, far]),
-        line([len, far], [len, 60.0]),
-        line([len, 60.0], [-60.0, 60.0]),
-        line([-60.0, 60.0], [-60.0, 0.0]),
-    ];
-    let wall = extrude(
-        &profile,
-        [0.0, 0.0, 1.0],
-        16.0,
-        0.0,
-        DraftCorner::default(),
-        true,
-    )
-    .unwrap();
-    let plate = make_box([-60.0, 0.0, 0.0], [82.0, 60.0, 10.0]).unwrap();
-    let joined = boolean(plate, wall, BooleanOp::Union).unwrap().unwrap();
-    // the plate's and the wall's side in one plane as one face, as a Join leaves them
-    let body = merge_faces_with(joined, KeptEdges::Native(&[]), MergeOptions::default())
-        .unwrap()
-        .unwrap();
-    let want = removed(4.0, &|d| {
-        len - if d < up {
-            touching(big, d)
-        } else {
-            end + (d - up) / turn.tan()
-        }
-    });
-    assert!((want - 38.5928).abs() < 1e-3, "{want}");
-    rounded(&body, &[[13.2, 0.0, 10.0]], 4.0, want);
 
     // two bosses of radius 20, both 5 above the web, 20 apart
     let (big, len) = (20.0_f64, 20.0_f64);
