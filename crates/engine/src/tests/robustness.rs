@@ -732,6 +732,22 @@ fn edges_that_end_at_a_knife_edge_of_air_round() {
     }
 }
 
+/// The first round of [`edges_that_end_at_a_knife_edge_of_air_round`], saved by 0.69.0, opens as saved
+/// and rebuilds the same.
+#[test]
+fn a_round_that_ends_at_a_knife_edge_of_air_saved_by_0_69_0_rebuilds() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/fixtures/round-ending-at-an-air-knife-edge-0.69.0.sc");
+    let want = BOSS_BETWEEN_WALLS - 12.0 * off_a_square_edge(0.5);
+    let mut s = Session { open_stale: Some(Box::new(|_| panic!("nothing view-only is shown"))), ..Session::default() };
+    run(&mut s, "doc.open", json!({"path": path}));
+    assert!((total_volume(&s) - want).abs() < 1e-5, "as saved: {} against {want}", total_volume(&s));
+    let said = s.settle_recheck(true);
+    assert!(said.is_empty(), "the same shape: nothing to say: {said:?}");
+    run(&mut s, "timeline.compute_all", json!({}));
+    assert!(s.model.results.iter().all(|r| r.error.is_none()), "{:?}", s.model.results);
+    assert!((total_volume(&s) - want).abs() < 1e-5, "rebuilt: {} against {want}", total_volume(&s));
+}
+
 /// Seed 20 cuts a patterned cylinder's holes through a filleted plate. The lenient retry of a
 /// face's parameter boundary (#970) searched the whole cylinder for a point and found it across
 /// the seam, half a turn away; the face was divided wrongly and the cut failed. Such a boundary
