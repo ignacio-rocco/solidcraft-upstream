@@ -30,7 +30,7 @@ use solidcore::sweep::api_brep::create_taper_extrude;
 use solidcore::topology::brep::p2::is_manifold_solid;
 use solidcore::topology::edge;
 use solidcore::topology::edgeuse::p1::{faceuse, mate, radial, shell};
-use solidcore::topology::edgeuse::p2::is_convex_radial_sector;
+use solidcore::topology::edgeuse::p2::{is_convex_radial_sector, CuspScope};
 use solidcore::topology::EdgeId;
 use solidcore::{Brep, Kernel};
 
@@ -266,7 +266,8 @@ fn material_edgeuse(b: &Brep, e: EdgeId) -> solidcore::topology::EdgeuseId {
 
 /// `is_convex_radial_sector` distinguishes concave knife edges (`true` on material,
 /// `false` on void) from convex knife edges (`false` on material, `true` on void), while
-/// leaving smooth 180-degree tangent edges as `false` on both sides.
+/// leaving smooth 180-degree tangent edges as `false` on both sides. It does so only in a blend of
+/// a concave knife edge (`CuspScope`): before and after one, a knife edge is `false` on both sides.
 #[test]
 fn is_convex_radial_sector_classifies_concave_convex_and_smooth_tangent_edges() {
     let mut k = Kernel::default();
@@ -276,6 +277,8 @@ fn is_convex_radial_sector_classifies_concave_convex_and_smooth_tangent_edges() 
     let e_concave = concave_knife_edge(&k, &b_concave);
     let mat_concave = material_edgeuse(&b_concave, e_concave);
     let void_concave = mate(&b_concave, mat_concave).unwrap().unwrap();
+    assert!(!is_convex_radial_sector(&k, &mut b_concave, mat_concave, 5, false, 0.0).unwrap());
+    let cusps = CuspScope::new(&k);
     assert!(is_convex_radial_sector(&k, &mut b_concave, mat_concave, 5, false, 0.0).unwrap());
     assert!(!is_convex_radial_sector(&k, &mut b_concave, void_concave, 5, false, 0.0).unwrap());
 
@@ -302,6 +305,9 @@ fn is_convex_radial_sector_classifies_concave_convex_and_smooth_tangent_edges() 
     let void_smooth = mate(&b_smooth, mat_smooth).unwrap().unwrap();
     assert!(!is_convex_radial_sector(&k, &mut b_smooth, mat_smooth, 5, false, 0.0).unwrap());
     assert!(!is_convex_radial_sector(&k, &mut b_smooth, void_smooth, 5, false, 0.0).unwrap());
+
+    drop(cusps);
+    assert!(!is_convex_radial_sector(&k, &mut b_concave, mat_concave, 5, false, 0.0).unwrap());
 }
 
 /// Two symmetric concave knife edges where parallel straight walls of length `l` meet a
