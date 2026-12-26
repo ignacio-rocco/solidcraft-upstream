@@ -21749,6 +21749,105 @@ fn a_round_between_two_tangent_bosses_builds_when_one_boss_is_shorter_than_the_r
     }
 }
 
+/// Where the contact point of a round is off the web at the edge's far end, though the way to it
+/// does not meet the taller wall at the touch point, the round builds, whichever is there: the
+/// straight wall that carries the touching arc on, or a second boss close by. Each comes out valid
+/// with what it takes off as the closed form has it.
+///
+/// At the depth `d` in from the edge, `d = r (1 - cos t)`, the round is `r (1 - sin t)` high and
+/// runs over what the walls leave of the edge's length. A wall of radius `R` that touches the edge
+/// is at `sqrt(2 R d - d^2)` from the touch point there; past the end of its arc of `a` radians the
+/// straight wall is at `R sin a + (d - R (1 - cos a)) / tan a`.
+#[test]
+fn a_round_off_its_face_beside_the_wall_it_touches_builds() {
+    use solidcore_ops::{
+        boolean::boolean,
+        sweep::{extrude, Curve, DraftCorner},
+        BooleanOp,
+    };
+
+    all_fixes();
+    let removed = |r: f64, length: &dyn Fn(f64) -> f64| -> f64 {
+        let steps = 4000_u32;
+        let step = 0.5 * PI / f64::from(steps);
+        (0..steps)
+            .map(|i| {
+                let (sin, cos) = ((f64::from(i) + 0.5) * step).sin_cos();
+                let d = r * (1.0 - cos);
+                r * (1.0 - sin) * length(d).max(0.0) * r * sin * step
+            })
+            .sum()
+    };
+    let touching = |radius: f64, d: f64| (2.0 * radius * d - d * d).max(0.0).sqrt();
+    let rounded = |body: &Body, at: &[[f64; 3]], r: f64, want: f64| {
+        let before = volume(body);
+        let edges: Vec<usize> = at.iter().map(|p| edge_at(body, *p)).collect();
+        let sizes = vec![r; edges.len()];
+        blend(body, Blend::Round, &edges, &sizes, &[], Corners::Filled).unwrap();
+        let report = body.check(CheckLevel::All).unwrap();
+        assert!(report.is_valid(), "{}", report.text);
+        let got = before - volume(body);
+        assert!((got - want).abs() < 1e-3, "removed {got}, by hand {want}");
+    };
+
+    // a wall 6 above the plate, its foot an arc of radius 50 for 0.1 radians, then straight
+    let (big, turn, len) = (50.0_f64, 0.1_f64, 22.0_f64);
+    let (end, up) = (big * turn.sin(), big * (1.0 - turn.cos()));
+    let far = up + (len - end) * turn.tan();
+    let line = |a: [f64; 2], b: [f64; 2]| Curve::Line {
+        start: [a[0], a[1], 0.0],
+        end: [b[0], b[1], 0.0],
+    };
+    let profile = [
+        line([-60.0, 0.0], [0.0, 0.0]),
+        Curve::Arc {
+            center: [0.0, big, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            reference: [0.0, -1.0, 0.0],
+            radius: big,
+            start: 0.0,
+            end: turn,
+        },
+        line([end, up], [len, far]),
+        line([len, far], [len, 60.0]),
+        line([len, 60.0], [-60.0, 60.0]),
+        line([-60.0, 60.0], [-60.0, 0.0]),
+    ];
+    let wall = extrude(
+        &profile,
+        [0.0, 0.0, 1.0],
+        16.0,
+        0.0,
+        DraftCorner::default(),
+        true,
+    )
+    .unwrap();
+    let plate = make_box([-60.0, 0.0, 0.0], [82.0, 60.0, 10.0]).unwrap();
+    let body = boolean(plate, wall, BooleanOp::Union).unwrap().unwrap();
+    let want = removed(4.0, &|d| {
+        len - if d < up {
+            touching(big, d)
+        } else {
+            end + (d - up) / turn.tan()
+        }
+    });
+    assert!((want - 38.5928).abs() < 1e-3, "{want}");
+    rounded(&body, &[[13.2, 0.0, 10.0]], 4.0, want);
+
+    // two bosses of radius 20, both 5 above the web, 20 apart
+    let (big, len) = (20.0_f64, 20.0_f64);
+    let web = make_box([0.0, -big, 0.0], [len, 2.0 * big, 10.0]).unwrap();
+    let mut body = web;
+    for x in [0.0, len] {
+        let boss = make_cylinder([x, 0.0, 0.0], big, 15.0).unwrap();
+        body = boolean(body, boss, BooleanOp::Union).unwrap().unwrap();
+    }
+    let want = 2.0 * removed(3.0, &|d| len - 2.0 * touching(big, d));
+    assert!((want - 41.5948).abs() < 1e-3, "{want}");
+    let at = [[0.5 * len, -big, 10.0], [0.5 * len, big, 10.0]];
+    rounded(&body, &at, 3.0, want);
+}
+
 /// The body of [`a_round_whose_contact_line_stays_under_the_taller_wall_past_the_last_edge_ends_on_it`]
 /// and the kernel case `24512-round-arm-rim-runs-under-a-taller-cylinder-past-its-arc`: a
 /// cylinder of radius 42 about the z axis, 5 tall, with an arm 2 tall along +x (to x = 60)
