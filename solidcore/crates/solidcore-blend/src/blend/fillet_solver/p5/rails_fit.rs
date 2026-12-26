@@ -188,7 +188,11 @@ pub fn concave_cusp(
     edge_id: EdgeId,
     tangency_tol_rad: f64,
 ) -> Result<Option<eu2::CuspScope>> {
-    let folded = crate::error::ignored(is_knife_edge(k, target, edge_id, tangency_tol_rad))?;
+    let folded = {
+        // asked of every edge to blend: a round of an earlier session answers by its net
+        let _net = crate::surface::procedural_blend::NetScope::within(k, target.tolerance());
+        crate::error::ignored(is_knife_edge(k, target, edge_id, tangency_tol_rad))?
+    };
     if folded != Some(true) {
         return Ok(None);
     }
