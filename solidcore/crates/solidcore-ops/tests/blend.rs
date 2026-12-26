@@ -27809,6 +27809,7 @@ fn a_round_between_two_tangent_bosses_builds_when_one_boss_is_shorter_than_the_r
 fn a_round_off_its_face_beside_the_wall_it_touches_builds() {
     use solidcore_ops::{
         boolean::boolean,
+        stitch::{merge_faces_with, KeptEdges, MergeOptions},
         sweep::{extrude, Curve, DraftCorner},
         BooleanOp,
     };
@@ -27870,7 +27871,11 @@ fn a_round_off_its_face_beside_the_wall_it_touches_builds() {
     )
     .unwrap();
     let plate = make_box([-60.0, 0.0, 0.0], [82.0, 60.0, 10.0]).unwrap();
-    let body = boolean(plate, wall, BooleanOp::Union).unwrap().unwrap();
+    let joined = boolean(plate, wall, BooleanOp::Union).unwrap().unwrap();
+    // the plate's and the wall's side in one plane as one face, as a Join leaves them
+    let body = merge_faces_with(joined, KeptEdges::Native(&[]), MergeOptions::default())
+        .unwrap()
+        .unwrap();
     let want = removed(4.0, &|d| {
         len - if d < up {
             touching(big, d)
